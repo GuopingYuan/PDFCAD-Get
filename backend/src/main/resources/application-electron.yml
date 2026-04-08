@@ -1,0 +1,40 @@
+# Electron 桌面端运行配置
+# 覆盖默认配置，适配本地单机部署
+
+spring:
+  # 使用嵌入式 H2 或本地 PostgreSQL
+  datasource:
+    url: jdbc:postgresql://localhost:5432/pdfcadget
+    username: postgres
+    password: postgres
+
+  # 文件上传路径使用用户目录
+  servlet:
+    multipart:
+      max-file-size: 500MB
+      max-request-size: 500MB
+
+# AI 服务本地地址
+app:
+  ai-service:
+    url: http://localhost:8001
+  storage:
+    type: local
+    local-path: ${user.home}/PDFCAD-Get/uploads
+  jwt:
+    secret: pdfcadget-electron-local-secret-key
+    expiration-ms: 604800000  # 7天，桌面端无需频繁重新登录
+
+# 日志输出到文件
+logging:
+  file:
+    name: ${user.home}/PDFCAD-Get/logs/pdfcadget.log
+  level:
+    com.pdfcadget: INFO
+
+# 关闭 Swagger（桌面端不需要）
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

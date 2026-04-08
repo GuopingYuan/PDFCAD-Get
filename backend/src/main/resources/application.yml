@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: pdfcad-get-backend
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/pdfcad_get
+    username: pdfcad
+    password: pdfcad123
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        default_schema: public
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    clean-disabled: true
+
+  redis:
+    host: localhost
+    port: 6379
+    password:
+    timeout: 5000ms
+    lettuce:
+      pool:
+        max-active: 8
+        max-idle: 8
+        min-idle: 0
+
+  servlet:
+    multipart:
+      max-file-size: 500MB
+      max-request-size: 1GB
+
+  security:
+    user:
+      name: admin
+      password: admin123
+
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+
+# AI 服务配置
+ai-service:
+  base-url: http://localhost:8001
+  timeout: 300000  # 5分钟超时（处理大文件）
+  api-key: internal-key
+
+# 文件存储
+storage:
+  type: local  # local | minio | oss
+  local:
+    base-path: D:/pdfcad-get-data
+  minio:
+    endpoint: http://localhost:9000
+    access-key: minioadmin
+    secret-key: minioadmin
+    bucket: pdfcad-get
+
+# JWT 配置
+app:
+  jwt:
+    secret: pdfcad-get-jwt-secret-key-2026-change-in-production
+    expiration-ms: 86400000  # 24小时
+
+# Swagger
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+
+logging:
+  level:
+    com.pdfcadget: DEBUG
+    org.springframework.security: INFO
