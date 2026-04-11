@@ -29,6 +29,8 @@ from PIL import Image, ImageFilter, ImageEnhance
 import io
 import numpy as np
 
+from backend.ocr.paddleocr_adapter import PaddleOCRAdapter
+
 # ── OCR 配置数据模型 ──────────────────────────────────────────
 class OcrConfigEasyocr(BaseModel):
     paragraph: bool = False  # 改为 False，每行独立识别，提高准确性
@@ -45,7 +47,20 @@ class OcrConfigEasyocr(BaseModel):
 
 
 class OcrConfigPaddleocr(BaseModel):
-    pass  # 预留
+    lang: str = "ch_sim,en"
+    use_gpu: bool = False
+    det_db_thresh: float = 0.3
+    det_db_box_thresh: float = 0.5
+    det_db_unclip_ratio: float = 1.6
+    det_east_score_thresh: float = 0.8
+    det_east_cover_thresh: float = 0.1
+    det_east_nms_thresh: float = 0.2
+    rec_algorithm: str = "SVTR_LCNet"
+    rec_char_dict_path: Optional[str] = None
+    rec_image_shape: str = "3, 48, 320"
+    rec_batch_num: int = 6
+    use_dilation: bool = False
+    confidence_threshold: float = 0.1
 
 
 class OcrConfigAi(BaseModel):
@@ -62,11 +77,22 @@ class OcrConfig(BaseModel):
 _ocr_reader = None
 
 def get_ocr_reader():
-    """懒加载 OCR reader"""
+    """懒加载 OCR reader，支持多引擎"""
     global _ocr_reader
     if _ocr_reader is None:
-        # 首次调用时才初始化
-        _ocr_reader = easyocr.Reader(['ch_sim', 'en'], gpu=False, verbose=False)
+        config = get_ocr_config()
+        if config.engine == "easyocr":
+            _ocr_reader = easyocr.Reader(['ch_sim', 'en'], gpu=False, verbose=False)
+        elif config.engine == "paddleocr":
+            _ocr_reader = PaddleOCRAdapter(
+                lang=config.paddleocr.lang.split(",") if "," in config.paddleocr.lang else [config.paddleocr.lang],
+                use_gpu=config.paddleocr.use_gpu,
+                det_db_thresh=config.paddleocr.det_db_thresh,
+                det_db_box_thresh=config.paddleocr.det_db_box_thresh,
+                rec_char_dict_path=config.paddleocr.rec_char_dict_path,
+            )
+        else:
+            raise ValueError(f"不支持的 OCR 引擎: {config.engine}")
     return _ocr_reader
 
 # ── 目录配置 ──────────────────────────────────────────────

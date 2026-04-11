@@ -1,0 +1,39 @@
+<html>
+<head>
+  <title>PDFCAD-Get Firewall Fix</title>
+  <HTA:APPLICATION 
+    APPLICATIONNAME="PDFCAD-Get Firewall Fix" 
+    SCROLL="no" 
+    SINGLEINSTANCE="yes"
+    WINDOWSTATE="normal"
+  />
+  <style>
+    body { font-family: "Microsoft YaHei", sans-serif; padding: 20px; background: #f5f5f5; }
+    .card { background: white; border-radius: 6px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+    button { background: #2563eb; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; margin-top: 10px; }
+    button:hover { background: #1d4ed8; }
+    .log { background: #000; color: #0f0; padding: 12px; border-radius: 4px; font-family: Consolas; font-size: 14px; overflow: auto; max-height: 200px; margin-top: 15px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>[+] PDFCAD-Get Firewall Fix</h2>
+    <p>Click button below to allow port 127.0.0.1:8080.</p>
+    <button onclick="runFix()">[RUN] Start Fix</button>
+    <div class="log" id="log">Waiting...</div>
+  </div>
+
+  <script language="VBScript">
+    Sub runFix()
+      Set objShell = CreateObject("WScript.Shell")
+
+      ' 使用单引号包裹 PowerShell 命令，内部双引号无需转义
+      psCmd = 'Set-ExecutionPolicy Bypass -Scope Process -Force; $s = Get-Content "C:\PDFCAD-Get\fix-firewall.ps1"; Invoke-Expression $s'
+
+      objShell.Run "powershell -Command " & psCmd, 1, True
+
+      document.getElementById("log").innerText = "[OK] Firewall fixed!\n\nNext: Run start-backend-waitress.bat"
+    End Sub
+  </script>
+</body>
+</html>

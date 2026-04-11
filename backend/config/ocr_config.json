@@ -1,0 +1,33 @@
+{
+  "engine": "easyocr",
+  "easyocr": {
+    "paragraph": false,
+    "text_threshold": 0.3,
+    "low_text": 0.1,
+    "link_threshold": 0.2,
+    "confidence_threshold": 0.1,
+    "zoom": 4,
+    "enable_tiling": true,
+    "tile_cols": 3,
+    "tile_rows": 3,
+    "tile_overlap": 0.25,
+    "enable_enhance": true
+  },
+  "paddleocr": {
+    "lang": "ch_sim,en",
+    "use_gpu": false,
+    "det_db_thresh": 0.3,
+    "det_db_box_thresh": 0.5,
+    "det_db_unclip_ratio": 1.6,
+    "det_east_score_thresh": 0.8,
+    "det_east_cover_thresh": 0.1,
+    "det_east_nms_thresh": 0.2,
+    "rec_algorithm": "SVTR_LCNet",
+    "rec_char_dict_path": null,
+    "rec_image_shape": "3, 48, 320",
+    "rec_batch_num": 6,
+    "use_dilation": false,
+    "confidence_threshold": 0.1
+  },
+  "ai": {}
+}

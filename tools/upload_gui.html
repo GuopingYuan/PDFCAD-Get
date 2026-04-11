@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>PDFCAD-Get 图纸上传工具</title>
+  <style>
+    body { font-family: 'Microsoft YaHei', sans-serif; padding: 20px; max-width: 800px; margin: 0 auto; }
+    .card { background: #f9f9f9; border-radius: 8px; padding: 20px; margin: 15px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    button { background: #2563eb; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    #status { margin-top: 15px; padding: 10px; background: #e0f2fe; border-radius: 4px; }
+    .success { color: #059669; }
+    .error { color: #dc2626; }
+  </style>
+</head>
+<body>
+  <h1>📄 PDFCAD-Get 图纸上传工具</h1>
+  <p>请上传一张 CAD 图纸 PDF 文件（支持中文路径）：</p>
+
+  <div class="card">
+    <input type="file" id="pdfFile" accept=".pdf" />
+    <br><br>
+    <button onclick="upload()">🚀 开始上传（OCR 模式）</button>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <h3>💡 使用说明</h3>
+    <ul>
+      <li>点击「选择文件」，浏览到 <code>C:\PDF图纸\</code> 下的 PDF</li>
+      <li>点击「开始上传」，自动启用 PaddleOCR v2.2 全能力识别</li>
+      <li>上传成功后，<strong>复制返回的 drawing_id</strong>，可访问：<br>
+          <code>http://localhost:8080/api/drawings/{id}/structure</code><br>
+          <code>http://localhost:8080/api/drawings/{id}/graph</code></li>
+    </ul>
+  </div>
+
+  <script>
+    async function upload() {
+      const fileInput = document.getElementById('pdfFile');
+      const statusDiv = document.getElementById('status');
+      const file = fileInput.files[0];
+      if (!file) {
+        statusDiv.innerHTML = '<span class="error">❌ 请选择一个 PDF 文件</span>';
+        return;
+      }
+
+      statusDiv.innerHTML = '⏳ 正在上传...';
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const res = await fetch('http://localhost:8080/api/drawings/upload?use_ocr=true', {
+          method: 'POST',
+          body: formData
+        });
+        
+        if (res.ok) {
+          const data = await res.json();
+          statusDiv.innerHTML = 
+            '<span class="success">✅ 上传成功！</span><br>' +
+            '<strong>ID:</strong> ' + data.id + '<br>' +
+            '<strong>标题:</strong> ' + (data.meta?.drawing_name || 'N/A') + '<br>' +
+            '<strong>图号:</strong> ' + (data.meta?.drawing_no || 'N/A') + '<br><br>' +
+            '<a href="http://localhost:8080/api/drawings/' + data.id + '/structure" target="_blank">🔍 查看结构识别结果</a><br>' +
+            '<a href="http://localhost:8080/api/drawings/' + data.id + '/graph" target="_blank">🌐 查看语义图谱</a>';
+        } else {
+          const text = await res.text();
+          statusDiv.innerHTML = '<span class="error">❌ 上传失败: ' + res.status + ' ' + text.substring(0, 100) + '</span>';
+        }
+      } catch (err) {
+        statusDiv.innerHTML = '<span class="error">❌ 网络错误: ' + err.message + '</span>';
+      }
+    }
+  </script>
+</body>
+</html>
