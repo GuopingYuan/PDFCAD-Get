@@ -52,15 +52,18 @@ class OcrConfigPaddleocr(BaseModel):
     det_db_thresh: float = 0.3
     det_db_box_thresh: float = 0.5
     det_db_unclip_ratio: float = 1.6
-    det_east_score_thresh: float = 0.8
-    det_east_cover_thresh: float = 0.1
-    det_east_nms_thresh: float = 0.2
     rec_algorithm: str = "SVTR_LCNet"
     rec_char_dict_path: Optional[str] = None
-    rec_image_shape: str = "3, 48, 320"
     rec_batch_num: int = 6
     use_dilation: bool = False
     confidence_threshold: float = 0.1
+    # 渲染与分块配置（与 easyocr 保持一致）
+    zoom: int = 1  # PaddleOCR 模型精度高，不需要放大，zoom=1 可大幅减少处理时间
+    enable_tiling: bool = False
+    tile_cols: int = 2
+    tile_rows: int = 2
+    tile_overlap: float = 0.1
+    enable_enhance: bool = False
 
 
 class OcrConfigAi(BaseModel):
@@ -84,13 +87,20 @@ def get_ocr_reader():
         if config.engine == "easyocr":
             _ocr_reader = easyocr.Reader(['ch_sim', 'en'], gpu=False, verbose=False)
         elif config.engine == "paddleocr":
-            _ocr_reader = PaddleOCRAdapter(
-                lang=config.paddleocr.lang.split(",") if "," in config.paddleocr.lang else [config.paddleocr.lang],
-                use_gpu=config.paddleocr.use_gpu,
-                det_db_thresh=config.paddleocr.det_db_thresh,
-                det_db_box_thresh=config.paddleocr.det_db_box_thresh,
-                rec_char_dict_path=config.paddleocr.rec_char_dict_path,
-            )
+            try:
+                lang_val = config.paddleocr.lang
+                lang_list = lang_val.split(",") if "," in str(lang_val) else [lang_val]
+                _ocr_reader = PaddleOCRAdapter(
+                    lang=lang_list,
+                    use_gpu=config.paddleocr.use_gpu,
+                    det_db_thresh=config.paddleocr.det_db_thresh,
+                    det_db_box_thresh=config.paddleocr.det_db_box_thresh,
+                    rec_char_dict_path=config.paddleocr.rec_char_dict_path,
+                )
+            except Exception as e:
+                print(f"[OCR] PaddleOCR 初始化失败: {e}，自动切换到 EasyOCR")
+                config.engine = "easyocr"
+                _ocr_reader = easyocr.Reader(['ch_sim', 'en'], gpu=False, verbose=False)
         else:
             raise ValueError(f"不支持的 OCR 引擎: {config.engine}")
     return _ocr_reader
@@ -115,10 +125,15 @@ def get_ocr_config() -> OcrConfig:
 
 def update_ocr_config(config: OcrConfig):
     """更新 OCR 配置并持久化"""
-    global DEFAULT_OCR_CONFIG, _OCR_CONFIG_FILE
+    global DEFAULT_OCR_CONFIG, _OCR_CONFIG_FILE, _ocr_reader
+    old_engine = getattr(DEFAULT_OCR_CONFIG, 'engine', None)
     DEFAULT_OCR_CONFIG = config
     with open(_OCR_CONFIG_FILE, "w", encoding="utf-8") as f:
         json.dump(config.model_dump(), f, ensure_ascii=False, indent=2)
+    # 引擎切换时重置缓存的 reader，下次请求时重新初始化
+    if old_engine and old_engine != config.engine:
+        _ocr_reader = None
+        print(f"[配置] OCR 引擎已切换: {old_engine} → {config.engine}，reader 已重置")
     print(f"[配置] OCR 配置已更新: engine={config.engine}, paragraph={config.easyocr.paragraph}")
 
 def load_ocr_config():
@@ -430,10 +445,11 @@ def detect_title_block(page: fitz.Page, page_image: Image.Image) -> tuple:
     return (x0, y0, x1, y1)
 
 
-def ocr_title_block(reader, page: fitz.Page, config: OcrConfigEasyocr) -> List[Dict]:
+def ocr_title_block(reader, page: fitz.Page, config) -> List[Dict]:
     """
     专门识别图框区域（右下角）。
     使用更高分辨率和针对性参数，提升图名、图号、日期识别准确性。
+    兼容 EasyOCR 和 PaddleOCR 引擎。
     """
     title_block_rect = detect_title_block(page, None)
     if not title_block_rect:
@@ -457,29 +473,38 @@ def ocr_title_block(reader, page: fitz.Page, config: OcrConfigEasyocr) -> List[D
     gray = gray.filter(ImageFilter.UnsharpMask(radius=1, percent=150, threshold=2))
     img_np = np.array(gray.convert('RGB'))
 
-    # 图框专用 OCR 参数：每行独立识别，降低阈值
-    results = reader.readtext(
-        img_np,
-        paragraph=False,  # 图框每行独立
-        text_threshold=0.2,  # 更低检测阈值
-        low_text=0.05,  # 更宽容
-        link_threshold=0.15,  # 避免过度合并
-        canvas_size=None,
-        width_ths=0.8,  # 允许同行连接
-        height_ths=0.8,
-        decoder='greedy',
-        beamWidth=5,
-        batch_size=1,
-        workers=1,
-        allowlist=None,
-        blocklist=None,
-        detail=1,
-        rotation_info=None,
-        paragraph_separator='',
-        x_ths=0.8,
-        y_ths=0.8,
-        min_size=10,
-    )
+    # 根据引擎类型选择调用参数
+    from backend.ocr.paddleocr_adapter import PaddleOCRAdapter
+    if isinstance(reader, PaddleOCRAdapter):
+        # PaddleOCR 只支持 confidence_threshold
+        results = reader.readtext(
+            img_np,
+            confidence_threshold=getattr(config, 'confidence_threshold', 0.1),
+        )
+    else:
+        # EasyOCR 专有参数
+        results = reader.readtext(
+            img_np,
+            paragraph=False,  # 图框每行独立
+            text_threshold=0.2,  # 更低检测阈值
+            low_text=0.05,  # 更宽容
+            link_threshold=0.15,  # 避免过度合并
+            canvas_size=None,
+            width_ths=0.8,  # 允许同行连接
+            height_ths=0.8,
+            decoder='greedy',
+            beamWidth=5,
+            batch_size=1,
+            workers=1,
+            allowlist=None,
+            blocklist=None,
+            detail=1,
+            rotation_info=None,
+            paragraph_separator='',
+            x_ths=0.8,
+            y_ths=0.8,
+            min_size=10,
+        )
 
     # 转换为标准格式
     blocks = []
@@ -523,20 +548,36 @@ def ocr_title_block(reader, page: fitz.Page, config: OcrConfigEasyocr) -> List[D
     return blocks
 
 
-def ocr_image_region(reader, img_np: np.ndarray) -> List[tuple]:
+def ocr_image_region(reader, img_np: np.ndarray, tile_name: str = "整页") -> List[tuple]:
     """
     对单张图片（numpy array）调用 EasyOCR，返回 (bbox, text, conf) 列表。
     注意：当 paragraph=True 时，EasyOCR 返回格式为 [bbox, text]，不含置信度
     """
-    config = get_ocr_config().easyocr
+    config = get_ocr_config()
+    engine = config.engine
+    engine_config = getattr(config, engine, config.easyocr)
 
-    result = reader.readtext(
-        img_np,
-        paragraph=config.paragraph,
-        text_threshold=config.text_threshold,
-        low_text=config.low_text,
-        link_threshold=config.link_threshold,
-    )
+    try:
+        if engine == "easyocr":
+            result = reader.readtext(
+                img_np,
+                paragraph=engine_config.paragraph,
+                text_threshold=engine_config.text_threshold,
+                low_text=engine_config.low_text,
+                link_threshold=engine_config.link_threshold,
+            )
+        else:
+            result = reader.readtext(
+                img_np,
+                confidence_threshold=getattr(engine_config, 'confidence_threshold', 0.1),
+            )
+    except Exception as e:
+        print(f"[OCR ERROR] {engine} reader.readtext 失败: {e}")
+        return []
+
+    print(f"[OCR DEBUG] {tile_name} {engine} raw result count: {len(result)}, img shape: {img_np.shape}")
+    if result:
+        print(f"[OCR DEBUG] 样例: {result[0]}")
 
     # paragraph=True 时返回 [bbox, text]，没有置信度，设默认值 1.0
     filtered = []
@@ -548,12 +589,13 @@ def ocr_image_region(reader, img_np: np.ndarray) -> List[tuple]:
             bbox, text, conf = item
 
         # 仅在有置信度时才过滤（段落模式下不过滤）
-        if len(item) == 3 and conf < config.confidence_threshold:
+        if len(item) == 3 and conf < getattr(engine_config, 'confidence_threshold', 0.1):
             continue
 
         if text.strip():  # 过滤空文本
             filtered.append((bbox, text, conf))
 
+    print(f"[OCR DEBUG] {tile_name} 过滤后: {len(filtered)} 条")
     return filtered
 
 
@@ -622,10 +664,13 @@ def parse_pdf_page_with_ocr(doc: fitz.Document, page_number: int, drawing_id: Op
         print(f"[OCR] 页面 {page_number} 使用 OCR 识别")
         try:
             reader = get_ocr_reader()
-            config = get_ocr_config().easyocr
+            full_config = get_ocr_config()
+            engine = full_config.engine
+            # 根据当前引擎读取对应配置（不再硬编码 easyocr）
+            config = getattr(full_config, engine, full_config.easyocr)
 
             # 使用配置的 zoom 值
-            zoom = config.zoom
+            zoom = getattr(config, 'zoom', 3)
             mat = fitz.Matrix(zoom, zoom)
             pix = page.get_pixmap(matrix=mat)
             scale_factor = 1.0 / zoom
@@ -633,7 +678,8 @@ def parse_pdf_page_with_ocr(doc: fitz.Document, page_number: int, drawing_id: Op
             # 使用 RGB 图像
             pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
             # 根据配置决定是否增强
-            if config.enable_enhance:
+            enable_enhance = getattr(config, 'enable_enhance', False)
+            if enable_enhance:
                 img_np_raw = np.array(pil_img)
                 img_np_enhanced = np.array(enhance_image_for_ocr(pil_img))
             else:
@@ -643,32 +689,32 @@ def parse_pdf_page_with_ocr(doc: fitz.Document, page_number: int, drawing_id: Op
             # ── 整页识别（使用原图）───────────────────────────
             all_ocr_results = ocr_image_region(reader, img_np_raw)
 
-            # ── 分块识别（根据配置）─────────────────────────────
-            if config.enable_tiling:
+            # ── 分块识别（根据配置，修复：for 循环放在 if 内部）─────────────────────────────
+            if getattr(config, 'enable_tiling', False):
                 cols, rows = config.tile_cols, config.tile_rows
                 overlap = config.tile_overlap
                 W, H = pix.width, pix.height
                 tile_w = int(W / cols * (1 + overlap))
                 tile_h = int(H / rows * (1 + overlap))
 
-            for row in range(rows):
-                for col in range(cols):
-                    # 计算裁剪区域（带重叠）
-                    x0 = max(0, int(col * W / cols - W * overlap / 2))
-                    y0 = max(0, int(row * H / rows - H * overlap / 2))
-                    x1 = min(W, x0 + tile_w)
-                    y1 = min(H, y0 + tile_h)
+                for row in range(rows):
+                    for col in range(cols):
+                        # 计算裁剪区域（带重叠）
+                        x0 = max(0, int(col * W / cols - W * overlap / 2))
+                        y0 = max(0, int(row * H / rows - H * overlap / 2))
+                        x1 = min(W, x0 + tile_w)
+                        y1 = min(H, y0 + tile_h)
 
-                    # 分块使用增强图像（处理表格线干扰）
-                    tile = img_np_enhanced[y0:y1, x0:x1]
-                    tile_results = ocr_image_region(reader, tile)
+                        # 分块使用增强图像（处理表格线干扰）
+                        tile = img_np_enhanced[y0:y1, x0:x1]
+                        tile_results = ocr_image_region(reader, tile)
 
-                    # 坐标从 tile 偏移还原到整页坐标
-                    for bbox, text, conf in tile_results:
-                        shifted_bbox = [
-                            [p[0] + x0, p[1] + y0] for p in bbox
-                        ]
-                        all_ocr_results.append((shifted_bbox, text, conf))
+                        # 坐标从 tile 偏移还原到整页坐标
+                        for bbox, text, conf in tile_results:
+                            shifted_bbox = [
+                                [p[0] + x0, p[1] + y0] for p in bbox
+                            ]
+                            all_ocr_results.append((shifted_bbox, text, conf))
 
             # ── 去重（同位置同文字视为重复）─────────────
             def bbox_center(bbox):
@@ -756,7 +802,9 @@ def parse_pdf_page_with_ocr(doc: fitz.Document, page_number: int, drawing_id: Op
     if page_number == 1 and use_ocr:
         try:
             reader = get_ocr_reader()
-            config = get_ocr_config().easyocr
+            full_config = get_ocr_config()
+            engine = full_config.engine
+            config = getattr(full_config, engine, full_config.easyocr)
             title_blocks = ocr_title_block(reader, page, config)
 
             # 合并图框识别结果（去重）
@@ -1064,4 +1112,10 @@ async def startup_event():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8080, reload=False)
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=8080,
+        reload=False,
+        timeout_keep_alive=600,  # 增加到 600s，适应 OCR 长时间处理
+    )

@@ -16,6 +16,8 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
+        timeout: 600000,       // 600 秒，适应 OCR 长时间处理
+        proxyTimeout: 600000,  // proxy 等待后端响应的超时
       },
     },
   },

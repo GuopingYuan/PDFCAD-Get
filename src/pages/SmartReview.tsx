@@ -125,13 +125,13 @@ export const SmartReview: React.FC = () => {
       delete _entitiesCache[drawing.id]
     }
 
-    // 重新加载当前页和全部实体
+    // 重新加载当前页和全部实体（强制重新 OCR）
     if (selectedDrawing?.id === drawing.id) {
       setCurrentPage(1)
       setActiveBlockId(null)
 
-      // 先等待页面块加载完成
-      await fetchPageBlocks(1)
+      // 先等待页面块加载完成（强制重新 OCR）
+      await fetchPageBlocks(1, true)
 
       // 延迟一下再加载实体，避免并发渲染冲突
       await new Promise(resolve => setTimeout(resolve, 100))

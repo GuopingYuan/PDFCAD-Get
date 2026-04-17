@@ -159,7 +159,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                     当前支持，适合中英文混合识别
                   </span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', marginBottom: '12px', cursor: 'pointer', opacity: 0.6 }}>
+                <label style={{ display: 'flex', alignItems: 'center', marginBottom: '12px', cursor: 'pointer' }}>
                   <input
                     type="radio"
                     name="engine"
@@ -167,11 +167,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                     checked={ocrConfig.engine === 'paddleocr'}
                     onChange={(e) => setOcrConfig({ ...ocrConfig, engine: e.target.value as any })}
                     style={{ marginRight: '8px' }}
-                    disabled
                   />
                   <strong>PaddleOCR</strong>
-                  <span style={{ marginLeft: '12px', color: '#6b7280', fontSize: '14px' }}>
-                    即将支持，更高识别精度
+                  <span style={{ marginLeft: '12px', color: '#16a34a', fontSize: '14px' }}>
+                    ✅ 已支持，更高识别精度
                   </span>
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', opacity: 0.6 }}>

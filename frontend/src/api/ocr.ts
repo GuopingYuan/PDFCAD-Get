@@ -1,18 +1,4 @@
-import { OCRConfig } from '../types/ocr';
-
-// === 类型定义（如不存在则创建） ===
-export type OCRConfig = {
-  engine: 'easyocr' | 'paddleocr';
-  easyocr: {
-    zoom: number;
-    paragraph: boolean;
-  };
-  paddleocr: {
-    use_gpu: boolean;
-    det_db_unclip_ratio: number;
-    rec_algorithm: string;
-  };
-};
+export type { OCRConfig } from '../types/ocr';
 
 // === API 函数 ===
 export async function fetchOCRConfig(): Promise<OCRConfig> {
@@ -21,13 +7,19 @@ export async function fetchOCRConfig(): Promise<OCRConfig> {
   return res.json();
 }
 
-export async function updateOCRConfig(config: Partial<OCRConfig>) {
+export async function updateOCRConfig(patch: Partial<OCRConfig>) {
+  // 后端要求完整 OcrConfig，先 GET 当前配置再合并
+  const current = await fetchOCRConfig();
+  const merged = { ...current, ...patch };
   const res = await fetch('/api/settings/ocr', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(config),
+    body: JSON.stringify(merged),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+  if (!res.ok) {
+    const detail = await res.text().catch(() => res.statusText);
+    throw new Error(`HTTP ${res.status}: ${detail}`);
+  }
 }
 
 // === OCR 文字块类型（保持与后端 TextBlock 一致） ===

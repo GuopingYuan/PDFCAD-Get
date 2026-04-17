@@ -1,15 +1,65 @@
+import { useState, useEffect } from 'react'
 import { Card, Form, Input, Select, Button, message, Typography, Row, Col } from 'antd'
 import { SaveOutlined } from '@ant-design/icons'
+import { fetchOCRConfig } from '../../api/ocr'
 
 const { Title } = Typography
 
 export default function SettingsPage() {
   const [form] = Form.useForm()
+  const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  // 加载当前 OCR 配置
+  useEffect(() => {
+    setLoading(true)
+    fetchOCRConfig()
+      .then(config => {
+        console.log('[Settings] fetched config:', config)
+        form.setFieldsValue({
+          ocrEngine: config.engine,
+          confidenceThreshold: config.paddleocr?.confidence_threshold || 0.7,
+        })
+      })
+      .catch(e => console.error('[Settings] fetchOCRConfig failed:', e))
+      .finally(() => setLoading(false))
+  }, [form])
 
   const handleSave = async () => {
-    const values = await form.validateFields()
-    console.log('Settings:', values)
-    message.success('设置已保存')
+    let values
+    try {
+      values = await form.validateFields()
+    } catch {
+      return
+    }
+    console.log('[Settings] handleSave called, values:', values)
+    setSaving(true)
+    try {
+      // 构造完整配置，确保所有字段都传给后端
+      const config = {
+        engine: values.ocrEngine,
+        easyocr: { paragraph: true },
+        paddleocr: { confidence_threshold: values.confidenceThreshold ?? 0.7 },
+      }
+      console.log('[Settings] POST body:', JSON.stringify(config))
+      const res = await fetch('/api/settings/ocr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(config),
+      })
+      console.log('[Settings] POST response:', res.status, res.statusText)
+      const data = await res.json().catch(() => ({}))
+      console.log('[Settings] POST data:', data)
+      if (!res.ok) {
+        throw new Error(`${res.status}: ${JSON.stringify(data)}`)
+      }
+      message.success(`OCR 引擎已切换为 ${values.ocrEngine === 'easyocr' ? 'EasyOCR' : 'PaddleOCR'}（${data.message ?? '保存成功'}）`)
+    } catch (e) {
+      console.error('[Settings] save failed:', e)
+      message.error('保存失败：' + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -27,8 +77,8 @@ export default function SettingsPage() {
             <Col span={12}>
               <Form.Item name="ocrEngine" label="OCR 引擎">
                 <Select options={[
-                  { value: 'paddleocr', label: 'PaddleOCR（推荐）' },
-                  { value: 'tesseract', label: 'Tesseract' },
+                  { value: 'easyocr', label: '🔵 EasyOCR（兼容模式）' },
+                  { value: 'paddleocr', label: '🟢 PaddleOCR（增强模式，推荐）' },
                 ]} />
               </Form.Item>
             </Col>
@@ -98,7 +148,7 @@ export default function SettingsPage() {
         </Form>
       </Card>
 
-      <Button type="primary" icon={<SaveOutlined />} onClick={handleSave} size="large">
+      <Button type="primary" icon={<SaveOutlined />} onClick={handleSave} size="large" loading={saving}>
         保存设置
       </Button>
     </div>

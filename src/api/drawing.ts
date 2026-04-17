@@ -32,10 +32,10 @@ export const drawingApi = {
   },
 
   /** 获取页面文字块（真实提取，含坐标） */
-  getPageBlocks: async (drawingId: string, page: number, useOcr: boolean = false): Promise<TextBlock[]> => {
+  getPageBlocks: async (drawingId: string, page: number, useOcr: boolean = false, reOcr: boolean = false): Promise<TextBlock[]> => {
     const res = await apiClient.get<TextBlock[]>(
       `/drawings/${drawingId}/pages/${page}/blocks`,
-      { params: { use_ocr: useOcr } }
+      { params: { use_ocr: useOcr, reocr: reOcr } }
     )
     return res.data
   },

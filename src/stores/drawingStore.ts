@@ -74,14 +74,31 @@ export const useDrawingStore = create<DrawingStore>((set, get) => ({
     }))
   },
 
-  fetchPageBlocks: async (page: number) => {
+  fetchPageBlocks: async (page: number, reOcr: boolean = false) => {
     const { selectedDrawing, useOcr, _pageBlocksCache } = get()
     if (!selectedDrawing) return
 
-    // 生成缓存键
-    const cacheKey = `${selectedDrawing.id}-${page}-${useOcr}`
+    // 生成缓存键（含 reOcr，防止强制重识别的结果也被缓存）
+    const cacheKey = `${selectedDrawing.id}-${page}-${useOcr}-reocr${reOcr}`
 
-    // 如果已缓存，直接使用
+    // 强制重新 OCR 时不读缓存
+    if (reOcr) {
+      set({ loading: true })
+      try {
+        const blocks = await drawingApi.getPageBlocks(selectedDrawing.id, page, useOcr, reOcr)
+        set((s) => ({
+          currentPageBlocks: blocks,
+          loading: false,
+          _pageBlocksCache: { ...s._pageBlocksCache, [cacheKey]: blocks },
+        }))
+        return
+      } catch (e: any) {
+        set({ loading: false })
+        throw e
+      }
+    }
+
+    // 正常流程：使用缓存
     if (_pageBlocksCache[cacheKey]) {
       set({ currentPageBlocks: _pageBlocksCache[cacheKey] })
       return

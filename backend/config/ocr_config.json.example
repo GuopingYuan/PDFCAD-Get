@@ -1,0 +1,32 @@
+{
+  "engine": "easyocr",
+  "easyocr": {
+    "paragraph": false,
+    "text_threshold": 0.3,
+    "low_text": 0.1,
+    "link_threshold": 0.2,
+    "confidence_threshold": 0.1,
+    "zoom": 2,
+    "enable_tiling": false,
+    "tile_cols": 3,
+    "tile_rows": 3,
+    "tile_overlap": 0.25,
+    "enable_enhance": true
+  },
+  "paddleocr": {
+    "lang": "ch_sim,en",
+    "text_det_thresh": 0.3,
+    "text_det_box_thresh": 0.5,
+    "text_det_unclip_ratio": 1.6,
+    "text_recognition_batch_size": 6,
+    "confidence_threshold": 0.1,
+    "zoom": 1,
+    "enable_tiling": false,
+    "tile_cols": 2,
+    "tile_rows": 2,
+    "tile_overlap": 0.1,
+    "enable_enhance": false,
+    "enable_mkldnn": false
+  },
+  "ai": {}
+}

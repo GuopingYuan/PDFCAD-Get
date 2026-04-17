@@ -52,15 +52,28 @@ export interface OcrConfig {
     enable_enhance: boolean
   }
 
-  // PaddleOCR 专用参数（预留）
+  // PaddleOCR 专用参数
   paddleocr: {
-    // TODO: 待实现
+    lang: string
+    use_gpu: boolean
+    det_db_thresh: number
+    det_db_box_thresh: number
+    det_db_unclip_ratio: number
+    rec_algorithm: string
+    rec_batch_num: number
+    use_dilation: boolean
+    confidence_threshold: number
+    // 渲染与分块配置（与 easyocr 保持一致）
+    zoom: number
+    enable_tiling: boolean
+    tile_cols: number
+    tile_rows: number
+    tile_overlap: number
+    enable_enhance: boolean
   }
 
   // AI 专用参数（预留）
-  ai: {
-    // TODO: 待实现
-  }
+  ai: Record<string, unknown>
 }
 
 /**
@@ -69,20 +82,35 @@ export interface OcrConfig {
 export const DEFAULT_OCR_CONFIG: OcrConfig = {
   engine: 'easyocr',
   easyocr: {
-    paragraph: false,       // 每行独立识别，提高准确性
-    text_threshold: 0.3,     // 降低检测阈值，识别更多文字
-    low_text: 0.1,          // 降低低质量文字阈值
-    link_threshold: 0.2,    // 降低连接阈值，避免过度合并
-    confidence_threshold: 0.1, // 降低置信度阈值
-    zoom: 4,                // 提高渲染倍率到 4x，提升小字识别
-    enable_tiling: true,    // 启用分块识别
-    tile_cols: 3,          // 增加分块到 3x3
-    tile_rows: 3,          // 增加分块到 3x3
-    tile_overlap: 0.25,    // 增加重叠到 25%
-    tile_overlap: 0.2,      // 分块重叠 20%
-    enable_enhance: true,   // 启用图像增强
+    paragraph: false,
+    text_threshold: 0.3,
+    low_text: 0.1,
+    link_threshold: 0.2,
+    confidence_threshold: 0.1,
+    zoom: 4,
+    enable_tiling: true,
+    tile_cols: 3,
+    tile_rows: 3,
+    tile_overlap: 0.25,
+    enable_enhance: true,
   },
-  paddleocr: {},
+  paddleocr: {
+    lang: 'ch_sim,en',
+    use_gpu: false,
+    det_db_thresh: 0.3,
+    det_db_box_thresh: 0.5,
+    det_db_unclip_ratio: 1.6,
+    rec_algorithm: 'SVTR_LCNet',
+    rec_batch_num: 6,
+    use_dilation: false,
+    confidence_threshold: 0.7,
+    zoom: 1,
+    enable_tiling: false,
+    tile_cols: 2,
+    tile_rows: 2,
+    tile_overlap: 0.1,
+    enable_enhance: false,
+  },
   ai: {},
 }
 
